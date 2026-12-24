@@ -198,10 +198,13 @@ In a model, x goes right, **y goes up** and z comes towards the viewer. It's sca
 | Setting of the model | What it does |
 | --- | --- |
 | `size: 900` or `size: 900, 700` | The space it fills |
-| `view: 30, 18` | How far the camera goes around to the right, and up. Or `front`, `side`, `back`, `top`, `iso`, `hero` |
+| `view: 30, 18` | How far the camera goes around to the right, and up. Or `front`, `left` (their left side, also `side`), `right`, `back`, `top`, `iso`, `hero` |
 | `lens: 25` | How wide the lens is. 0 has no perspective |
 | `light: -40, 50, #fff7eb` | Where the light comes from: around, seen from the camera, and up. And its color |
 | `rim: #bfd9ff` | The color of the light from behind, or `none` |
+| `style: toon` | Flat colors with one hard shade and lines, like a cartoon |
+| `ink: 8, #2a1013` | Lines around every part, how wide and in which color, or `none`. Also without `toon` |
+| `unit: 4` | Pixels for one unit, instead of filling the `size`. 0, 0, 0 goes where the model is, and `ink` is in units too. For models that have to be equally large |
 | `floor: shadow` | Catches the shadow. A number after it isn't needed, but `floor: -20` puts it at a height |
 
 | Solid | Its settings |

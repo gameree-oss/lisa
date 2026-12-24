@@ -48,7 +48,7 @@ model robot {
 
 y goes **up**, z towards the viewer, any units: it's scaled to fit `size`. Things sit around their center.
 
-- Settings: `size: 900` or `w, h`. `view: turn, tilt` (30, 18 is from the right and above) or `front`, `side`, `back`, `top`, `iso`, `hero`. `lens: 25` (0 is flat like isometric, 60 is dramatic). `light: -40, 50, #fff0dc` (from the left, up, color). `rim: #ff7a4a` (light from behind). `floor: shadow`.
+- Settings: `size: 900` or `w, h`. `view: turn, tilt` (30, 18 is from the right and above) or `front`, `side`, `back`, `top`, `iso`, `hero`. `lens: 25` (0 is flat like isometric, 60 is dramatic). `light: -40, 50, #fff0dc` (from the left, up, color). `rim: #ff7a4a` (light from behind). `floor: shadow`. `style: toon` for a cartoon with ink lines, `ink: 8, #2a1013` for the lines alone.
 - `ball { r: 30 }` or `r: x, y, z`. `box { size: w, h, d; round: 5 }`. `cylinder { r: 20; height: 50; round: 3 }`, `r: 20, 0` is a cone. `donut { r: 40, 6 }` stands up like a wheel.
 - `limb { points: (x, y, z), ...; width: 30, 20, 2 }`: a smooth, tapered tube. For arms, legs, horns, tails, cables, fingers.
 - `slab { depth: 12; round: 3; ... }`: any flat shapes, `text` or `image` in it, made thick. In it y goes down. Without a `color` it keeps theirs. For blades, shields, letters, signs, wings.

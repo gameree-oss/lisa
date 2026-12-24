@@ -364,6 +364,21 @@ impl Body {
         }
     }
 
+    /// How thick it is where it's thin, so that small things get thin lines.
+    fn thick(&self) -> f32 {
+        let half = self.extent.1;
+        let own = match &self.form {
+            Form::Limb(cones) => {
+                let all = cones.iter().flat_map(|c| c.ends);
+                all.map(|(_, r)| r).fold(0.0, f32::max)
+            }
+            Form::Donut(_, thick) => *thick,
+            // The middle one, because a wide plate isn't small.
+            _ => half.x.min(half.y).max(half.x.max(half.y).min(half.z)),
+        };
+        own * self.place.scale
+    }
+
     fn lowest(&self) -> f32 {
         let (middle, half) = self.extent;
         let center = self.center;
@@ -438,7 +453,12 @@ impl Unit {
             d = melt(d, body.distance(p), self.smooth).0;
         }
         for cut in &self.cuts {
-            d = d.max(-cut.distance(p));
+            // Outside of it, there's nothing it could take away.
+            let off = p - cut.center;
+            let reach = cut.reach + (-d).max(0.0);
+            if off.dot(off) < reach * reach {
+                d = d.max(-cut.distance(p));
+            }
         }
         d
     }
@@ -835,7 +855,9 @@ impl Stage<'_> {
 
     fn normal(&self, p: V3, unit: usize) -> V3 {
         let u = &self.units[unit];
-        let e = (u.reach.min(self.reach * 0.3) * 4e-3).max(u.grain);
+        // One hard shade shows every step of a drawing's pixels, so look from further away.
+        let grain = u.grain * if self.model.toon { 4.0 } else { 1.0 };
+        let e = (u.reach.min(self.reach * 0.3) * 4e-3).max(grain);
         let k = [
             v3(1.0, -1.0, -1.0),
             v3(-1.0, -1.0, 1.0),
@@ -909,6 +931,9 @@ impl Stage<'_> {
 
     fn shade(&self, hit: &Hit, ray: Ray, light: (f32, f32)) -> (V3, f32) {
         let s = self.units[hit.unit].surface(hit.p);
+        if self.model.toon {
+            return (self.cartoon(&s, hit, ray, light.0), s.emit);
+        }
         if s.emit > 0.99 {
             // Hot in the middle, and its own color at the edge.
             let facing = -hit.normal.dot(ray.to);
@@ -952,6 +977,22 @@ impl Stage<'_> {
         (body * (1.0 - s.metal * 0.45) + sheen + glint + rim, 0.0)
     }
 
+    /// One color, one shade of it, and a spot on what's polished.
+    fn cartoon(&self, s: &Surface, hit: &Hit, ray: Ray, lit: f32) -> V3 {
+        if s.emit > 0.99 {
+            return s.color;
+        }
+        let step = |v: f32, at: f32, wide: f32| ((v - at) / wide + 0.5).clamp(0.0, 1.0);
+        let facing = hit.normal.dot(self.light);
+        let light = step(facing, 0.1, 0.03) * step(lit, 0.45, 0.2);
+        let shade = s.color.map(|c| c.powf(1.12) * 0.56);
+        let color = shade.mix(s.color, light);
+        let half = (self.light - ray.to).unit();
+        let spot = step(hit.normal.dot(half), 0.985 - s.rough * 0.05, 0.006);
+        let bright = if s.rough < 0.45 { 0.4 } else { 0.0 };
+        color.mix(V3::all(1.0), spot * light * bright)
+    }
+
     /// Follows one ray. `known` finds light that was worked out for a place next to it.
     fn see(
         &self,
@@ -968,18 +1009,32 @@ impl Stage<'_> {
         };
         if let Some(hit) = &hit {
             let n = hit.normal;
-            let light = known(hit.unit, n).unwrap_or_else(|| {
-                let start = hit.p + n * (self.reach * 0.004);
+            // Shades have hard edges in a cartoon, so what's next to it isn't close enough.
+            let known = known(hit.unit, n).filter(|_| !self.model.toon);
+            let light = known.unwrap_or_else(|| {
+                // Surfaces must not shade themselves in steps, which hard edges would show.
+                let off = if self.model.toon { 0.02 } else { 0.004 };
+                let start = hit.p + n * (self.reach * off);
                 let lit = if n.dot(self.light) > -0.4 {
                     self.lit(start, near)
                 } else {
                     0.0
                 };
-                (lit, self.open(hit.p, n, near))
+                // Cartoons have no use for how open it is.
+                let open = if self.model.toon {
+                    1.0
+                } else {
+                    self.open(hit.p, n, near)
+                };
+                (lit, open)
             });
             let (color, glow) = self.shade(hit, ray, light);
             seen = Seen {
-                color: finish(color, 1.0),
+                color: if self.model.toon {
+                    exact(color, 1.0)
+                } else {
+                    finish(color, 1.0)
+                },
                 glow,
                 unit: Some(hit.unit),
                 normal: n,
@@ -1032,6 +1087,10 @@ fn finish(color: V3, alpha: f32) -> Pixel {
         let white = ((top - 1.0) * 0.35).clamp(0.0, 0.8);
         c = (color * (to / top)).mix(V3::all(to), white);
     }
+    exact(c, alpha)
+}
+
+fn exact(c: V3, alpha: f32) -> Pixel {
     let gamma = |v: f32| {
         let v = v.clamp(0.0, 1.0);
         if v <= 0.003_130_8 {
@@ -1085,12 +1144,31 @@ pub fn draw(
     want_touched: bool,
 ) -> Option<(Layer, Touched)> {
     let stage = Stage::new(item, model)?;
-    let window = stage.fit()?;
+    let window = match model.unit {
+        Some(unit) => Window {
+            x: -stage.center.dot(stage.right),
+            y: -stage.center.dot(stage.up),
+            size: 1.0 / unit,
+        },
+        None => stage.fit()?,
+    };
     let back = ts.invert()?;
-    let (w, h) = model.size;
+    let (w, h) = match model.unit {
+        // Everything around where 0, 0, 0 is.
+        Some(unit) => {
+            let side = (stage.center.len() + stage.reach) * 2.4 * unit;
+            (side, side)
+        }
+        None => model.size,
+    };
 
     // Shadows on the floor go further than the model.
-    let room = if stage.floor.is_some() { 0.6 } else { 0.02 };
+    // With a fixed unit there's room for it already.
+    let line = match (model.ink, model.unit) {
+        (Some((wide, _)), None) => wide / w.min(h),
+        _ => 0.0,
+    };
+    let room = if stage.floor.is_some() { 0.6 } else { 0.02 } + line;
     let mut corners = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)]
         .map(|(x, y): (f32, f32)| (x * w * (0.5 + room), y * h * (0.5 + room)).into());
     ts.map_points(&mut corners);
@@ -1152,22 +1230,25 @@ pub fn draw(
             let step = (0..4).map(|c| (own.color[c] - other.color[c]).abs());
             own.unit != other.unit
                 || (own.unit.is_some() && own.normal.dot(other.normal) < 0.9)
-                || step.fold(0.0, f32::max) > 0.15
+                || step.fold(0.0, f32::max) > if model.toon { 0.02 } else { 0.15 }
         })
     };
     let edges: Vec<bool> = (0..cols * rows).into_par_iter().map(differs).collect();
 
     let mut layer = Layer::new(area);
     let mut glow = vec![0.0f32; layer.pixels.len()];
+    let mut spots = vec![Spot::default(); layer.pixels.len()];
     let aw = area.w();
     let lines = layer.pixels.par_chunks_mut(aw).zip(glow.par_chunks_mut(aw));
+    let lines = lines.zip(spots.par_chunks_mut(aw));
     lines
         .enumerate()
-        .for_each_init(Vec::new, |near, (y, (line, glow))| {
+        .for_each_init(Vec::new, |near, (y, ((line, glow), spots))| {
             for x in 0..aw {
                 let i = y / 2 * cols + x / 2;
                 if !edges[i] {
                     (line[x], glow[x]) = (coarse[i].color, coarse[i].glow);
+                    spots[x] = Spot::new(&coarse[i]);
                     continue;
                 }
                 let (px, py) = ((area.x0 + x as i32) as f32, (area.y0 + y as i32) as f32);
@@ -1191,10 +1272,15 @@ pub fn draw(
                     .max(first.min(stage.reach * 4.0) - stage.reach * 0.08);
                 let seen = stage.see(ray(px + dx, py + dy), tile, start, known, near);
                 (line[x], glow[x]) = (seen.color, seen.glow);
+                spots[x] = Spot::new(&seen);
             }
         });
-    if glow.iter().any(|g| *g > 0.0) {
+    if !model.toon && glow.iter().any(|g| *g > 0.0) {
         shine(&mut layer, &glow);
+    }
+    if let Some((wide, color)) = model.ink {
+        let wide = wide * model.unit.unwrap_or(1.0) * scale_of(ts);
+        stage.ink(&mut layer, &spots, wide, color, pixel);
     }
 
     let mut touched: Touched = Vec::new();
@@ -1233,6 +1319,84 @@ pub fn draw(
         }
     }
     Some((layer, touched))
+}
+
+/// What a line needs to know about a pixel.
+#[derive(Clone, Copy, Default)]
+struct Spot {
+    unit: Option<usize>,
+    far: f32,
+    normal: V3,
+}
+
+impl Spot {
+    fn new(seen: &Seen) -> Spot {
+        Spot {
+            unit: seen.unit,
+            far: seen.far,
+            normal: seen.normal,
+        }
+    }
+}
+
+impl Stage<'_> {
+    /// Draws lines around every part, and where one goes in front of itself.
+    fn ink(&self, layer: &mut Layer, spots: &[Spot], wide: f32, color: Color, pixel: f32) {
+        let (w, h) = (layer.area.w(), layer.area.h());
+        let thick = |unit: usize| {
+            let bodies = self.units[unit].bodies.iter();
+            bodies.map(Body::thick).fold(0.0, f32::max) / pixel
+        };
+        let own: Vec<f32> = (0..self.units.len())
+            .map(|u| wide * (thick(u) / (wide * 3.0)).clamp(0.35, 1.0))
+            .collect();
+        let line = |a: &Spot, b: &Spot| -> f32 {
+            match (a.unit, b.unit) {
+                (None, None) => 0.0,
+                (Some(u), None) | (None, Some(u)) => own[u] * 1.2,
+                (Some(x), Some(y)) if x != y => own[if a.far < b.far { x } else { y }] * 0.85,
+                (Some(x), Some(_)) => {
+                    if (a.far - b.far).abs() > self.reach * 0.05 {
+                        own[x] * 0.85
+                    } else if a.normal.dot(b.normal) < 0.6 {
+                        own[x] * 0.5
+                    } else {
+                        0.0
+                    }
+                }
+            }
+        };
+        let mut cover = vec![0.0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let here = &spots[y * w + x];
+                let mut most = 0.0f32;
+                if x + 1 < w {
+                    most = most.max(line(here, &spots[y * w + x + 1]));
+                }
+                if y + 1 < h {
+                    most = most.max(line(here, &spots[(y + 1) * w + x]));
+                }
+                if most <= 0.0 {
+                    continue;
+                }
+                let r = most / 2.0;
+                let side = (r + 1.0).ceil() as usize;
+                for v in y.saturating_sub(side)..(y + side + 1).min(h) {
+                    for u in x.saturating_sub(side)..(x + side + 1).min(w) {
+                        let off = (u as f32 - x as f32).hypot(v as f32 - y as f32);
+                        let spot = &mut cover[v * w + u];
+                        *spot = spot.max((r + 0.5 - off).clamp(0.0, 1.0));
+                    }
+                }
+            }
+        }
+        for (p, cover) in layer.pixels.iter_mut().zip(cover) {
+            let a = cover * color.a;
+            let ink = [color.r * a, color.g * a, color.b * a, a];
+            *p = std::array::from_fn(|c| ink[c] + p[c] * (1.0 - a));
+        }
+    }
 }
 
 /// Light spreads from what glows onto everything around it.

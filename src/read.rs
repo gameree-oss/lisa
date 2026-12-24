@@ -81,7 +81,12 @@ const SHAPES: &[(&str, &[&str])] = &[
     ),
     ("image", &["file", "size", "cutout"]),
     ("sprite", &["rows", "colors", "pixel"]),
-    ("model", &["size", "view", "lens", "light", "rim", "floor"]),
+    (
+        "model",
+        &[
+            "size", "view", "lens", "light", "rim", "floor", "style", "ink", "unit",
+        ],
+    ),
 ];
 /// What a model is made of.
 const SOLIDS: &[(&str, &[&str])] = &[
@@ -1038,6 +1043,9 @@ fn model(own: &Own) -> Result<Model> {
         light_color: Color::new(1.0, 0.97, 0.92, 1.0),
         rim: Color::new(0.75, 0.85, 1.0, 1.0),
         floor: None,
+        toon: false,
+        ink: None,
+        unit: None,
     };
     if let Some((vals, pos)) = own.get("size") {
         let n = numbers(vals, *pos)?;
@@ -1054,6 +1062,8 @@ fn model(own: &Own) -> Result<Model> {
                 &[
                     ("front", (0.0, 5.0)),
                     ("side", (90.0, 5.0)),
+                    ("left", (90.0, 5.0)),
+                    ("right", (-90.0, 5.0)),
                     ("back", (180.0, 5.0)),
                     ("top", (0.0, 80.0)),
                     ("iso", (45.0, 35.0)),
@@ -1091,8 +1101,37 @@ fn model(own: &Own) -> Result<Model> {
             _ => word(vals, *pos, &[("shadow", Some(None)), ("none", None)])?,
         };
     }
+    if let Some((vals, pos)) = own.get("style") {
+        model.toon = word(vals, *pos, &[("toon", true), ("render", false)])?;
+        if model.toon {
+            model.ink = Some((model.size.0.min(model.size.1) * 0.009, INK));
+        }
+    }
+    if let Some((vals, pos)) = own.get("ink") {
+        let (mut wide, mut color) = model.ink.unwrap_or((model.size.0 * 0.009, INK));
+        for val in vals {
+            match &val.value {
+                Value::Color(c) => color = *c,
+                Value::Word(w) if w == "none" => wide = 0.0,
+                _ => wide = number(val)?,
+            }
+        }
+        if !(0.0..=200.0).contains(&wide) {
+            return err(*pos, "lines go from 0 to 200 wide");
+        }
+        model.ink = (wide > 0.0).then_some((wide, color));
+    }
+    if let Some((vals, pos)) = own.get("unit") {
+        let unit = one(vals, *pos)?;
+        if unit <= 0.0 {
+            return err(*pos, "a unit has to be larger than 0 pixels");
+        }
+        model.unit = Some(unit);
+    }
     Ok(model)
 }
+
+const INK: Color = Color::new(0.13, 0.06, 0.07, 1.0);
 
 fn solid(kind: &str, own: &Own, at: Pos) -> Result<Solid> {
     let need = |key: &str| match own.get(key) {

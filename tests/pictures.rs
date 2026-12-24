@@ -250,6 +250,26 @@ fn every_solid_and_material_can_be_seen() {
 }
 
 #[test]
+fn cartoons_have_flat_colors_and_lines() {
+    let text = "model { size: 80; view: front; lens: 0; light: 0, 0; style: toon; ink: 4, #00f
+        ball { r: 10; color: #f00; material: matte } }";
+    let picture = draw(text);
+    assert_eq!((at(&picture, 0, 0), at(&picture, 15, 10)), (RED, RED));
+    let [red, _, blue, alpha] = at(&picture, 40, 0);
+    assert!(
+        red < 40 && blue > 200 && alpha > 200,
+        "{red} {blue} {alpha}"
+    );
+}
+
+#[test]
+fn a_unit_keeps_models_equally_large() {
+    let picture = draw("model { unit: 2; view: front; lens: 0; ball { at: 10, 0; r: 10 } }");
+    let seen = [-3, 3, 37, 43].map(|x| at(&picture, x, 0)[3]);
+    assert_eq!(seen, [0, 255, 255, 0]);
+}
+
+#[test]
 fn a_setting_knows_its_words_better_than_names_do() {
     let picture =
         draw("light = #f00; model { size: 60; ball { r: 5; material: light; color: light } }");

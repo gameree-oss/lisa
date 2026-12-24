@@ -135,6 +135,12 @@ pub struct Model {
     pub rim: Color,
     /// A floor that only shows shadows, at a height or under everything.
     pub floor: Option<Option<f32>>,
+    /// Flat colors with one shade, like in a cartoon.
+    pub toon: bool,
+    /// Lines around everything, and how wide they are.
+    pub ink: Option<(f32, Color)>,
+    /// Pixels for one unit. Without it, the model fills its size.
+    pub unit: Option<f32>,
 }
 
 /// What an item does to what's already there.
