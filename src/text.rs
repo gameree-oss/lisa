@@ -66,17 +66,22 @@ pub fn outline(text: &Text) -> Result<Option<Path>, String> {
             Style::Normal
         },
     };
-    let id = match (db.query(&query), text.font) {
-        (Some(id), _) => id,
-        (None, Some(name)) => {
-            let known = families_like(name);
-            return Err(format!(
-                "there's no font called \"{name}\" on this computer{known}. `lisa fonts` lists them"
-            ));
-        }
-        (None, None) => match db.faces().next() {
-            Some(face) => face.id,
-            None => return Err("there are no fonts on this computer".into()),
+    let id = match db.query(&query) {
+        Some(id) => id,
+        None => match (text.font, db.faces().next()) {
+            // Another computer has other fonts, and the picture is still worth drawing.
+            (Some(name), _) => {
+                let known = families_like(name);
+                eprintln!(
+                    "note: this computer has no font called \"{name}\"{known}. Using another one, `lisa fonts` lists them"
+                );
+                return outline(&Text {
+                    font: None,
+                    ..*text
+                });
+            }
+            (None, Some(face)) => face.id,
+            (None, None) => return Err("there are no fonts on this computer".into()),
         },
     };
     db.with_face_data(id, |data, index| {
