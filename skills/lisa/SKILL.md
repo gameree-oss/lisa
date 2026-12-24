@@ -7,7 +7,7 @@ description: "Draw pictures with Lisa: 3D renders, icons, logos, game UI, charac
 
 Describe the picture in a `.lconf` file, draw it with `lisa`, look, fix, export. This page is enough for nearly everything. `lisa docs` has every detail, so only search it for what's missing here (`lisa docs | grep -A8 bevel`).
 
-If `lisa` isn't there: `cargo install --git https://github.com/gameree-oss/lisa`.
+If `lisa` isn't there: `cargo install --git https://github.com/gameree-oss/lisa --locked`, or a download from https://github.com/gameree-oss/lisa/releases.
 
 ## Work fast
 

@@ -1,6 +1,6 @@
 [package]
 name = "lisa"
-version = "0.1.0"
+version = "0.0.1-alpha"
 edition = "2024"
 description = "Pictures as config files, made for Claude"
 license = "GPL-3.0-only"

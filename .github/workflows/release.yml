@@ -1,0 +1,66 @@
+# Builds the downloads into a draft release for the version in Cargo.toml. Publishing the draft tags it.
+name: Release
+
+on: workflow_dispatch
+
+permissions:
+  contents: write
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: echo "tag=v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" >> "$GITHUB_OUTPUT"
+      - run: gh release view "$TAG" || gh release create "$TAG" --draft --prerelease --title "Lisa $TAG" --target "$GITHUB_SHA"
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+
+  build:
+    needs: draft
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest system that works, so that it runs on newer ones too.
+          - os: ubuntu-22.04
+            name: linux-x86_64
+          - os: windows-latest
+            name: windows-x86_64
+          - os: macos-latest
+            name: macos-universal
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: runner.os != 'macOS'
+        run: cargo build --release --locked
+      - if: runner.os == 'macOS'
+        run: |
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin --target aarch64-apple-darwin
+          mkdir -p target/release
+          lipo -create -output target/release/lisa target/{x86_64,aarch64}-apple-darwin/release/lisa
+      - run: target/release/lisa export examples/sword.lconf -o sword.png --size 256
+      - run: |
+          name="lisa-${{ needs.draft.outputs.tag }}-${{ matrix.name }}"
+          mkdir "$name"
+          cp LICENSE README.md "$name"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/lisa.exe "$name"
+            7z a "$name.zip" "$name"
+          else
+            cp target/release/lisa "$name"
+            tar czf "$name.tar.gz" "$name"
+          fi
+          gh release upload "${{ needs.draft.outputs.tag }}" "$name".* --clobber

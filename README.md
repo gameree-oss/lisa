@@ -26,13 +26,20 @@ There's no 3D software involved. Lisa works out the light, shadows and reflectio
 
 ## Install
 
-You need [Rust](https://rustup.rs) and [Claude Code](https://claude.com/claude-code).
+This is an early alpha, so files may need changes for later versions.
 
-```sh
-git clone https://github.com/gameree-oss/lisa
-cargo install --path lisa
-claude --plugin-dir lisa
-```
+1. Get `lisa` from [Releases](https://github.com/gameree-oss/lisa/releases) and put it in a folder on your `PATH`. Or, with [Rust](https://rustup.rs):
+
+   ```sh
+   cargo install --git https://github.com/gameree-oss/lisa --locked
+   ```
+
+2. In [Claude Code](https://claude.com/claude-code), add the plugin:
+
+   ```
+   /plugin marketplace add gameree-oss/lisa
+   /plugin install lisa@lisa
+   ```
 
 Then ask for a picture, like "render a robot, seen from the side". To use an image of your own, copy it and ask for it.
 
