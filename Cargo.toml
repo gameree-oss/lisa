@@ -1,0 +1,18 @@
+[package]
+name = "lisa"
+version = "0.1.0"
+edition = "2024"
+description = "Pictures as config files, made for Claude"
+license = "GPL-3.0-only"
+repository = "https://github.com/gameree-oss/lisa"
+
+[dependencies]
+fontdb = "0.23"
+rayon = "1"
+rustybuzz = "0.20"
+svgtypes = "0.16"
+tiny-skia = "0.12"
+
+# Drawing is slow without this, also while developing.
+[profile.dev]
+opt-level = 2
