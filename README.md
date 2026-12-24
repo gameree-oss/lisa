@@ -2,26 +2,27 @@
 
 Lets Claude Code draw. Pictures are config files, so any part of them can be changed later.
 
-![A treasure chest full of coins and gems, drawn from examples/chest.lconf](docs/chest.png)
+![A goblin king with an axe, drawn from examples/goblin.lconf](docs/goblin.png)
 
-Claude writes a `.lconf` file, looks at the picture, and fixes what's off. It's good at icons, logos, game UI, sprites and stylized illustrations. It doesn't make photos.
+Claude writes a `.lconf` file, looks at the picture, and fixes what's off. It draws 3D renders, icons, logos, game UI, sprites and illustrations, and can use your own images in them. It doesn't make photos.
 
 ```lconf
 canvas: 512, 512
 origin: center
 
-gold = #ffc531
-
-circle coin {
-  r: 200
-  fill: linear(lighten(gold, 25%), gold, darken(gold, 20%))
-  star { tips: 5; r: 100, 48; round: 12; fill: darken(gold, 30%) }
-  bevel: 24
-  shadow: 0, 20, 30, #00000080
+model coin {
+  size: 440
+  view: 35, 15
+  floor: shadow
+  group { color: #ffc531; material: metal
+    cylinder { rotate: 90; r: 50; height: 12; round: 3 }
+    donut { at: 0, 0, 6; r: 44, 4 }
+    slab { at: 0, 0, 7; depth: 6; round: 2; star { r: 28, 13; round: 3 } }
+  }
 }
 ```
 
-Objects can hold others, with gradients, textures, masks, blending and effects. [The format](docs/lconf.md) has all of it, and [examples](examples) has pictures to start from.
+There's no 3D software involved. Lisa works out the light, shadows and reflections, so files stay short. [The format](docs/lconf.md) has everything, and [examples](examples) has pictures to start from.
 
 ## Install
 
@@ -33,14 +34,14 @@ cargo install --path lisa
 claude --plugin-dir lisa
 ```
 
-Then ask for a picture, like "draw an icon of a health potion".
+Then ask for a picture, like "render a robot, seen from the side". To use an image of your own, copy it and ask for it.
 
 ## By hand
 
 ```sh
-lisa look chest.lconf      # Draw it, and print where the picture is
-lisa export chest.lconf    # Write the PNG
-lisa parts chest.lconf     # List the named parts
+lisa look goblin.lconf      # Draw it, and print where the picture is
+lisa export goblin.lconf    # Write the PNG
+lisa parts goblin.lconf     # List the named parts
 lisa help                  # Everything else
 ```
 

@@ -6,7 +6,7 @@
     {
       "name": "lisa",
       "source": "./",
-      "description": "Lets Claude draw icons, logos, game UI and pixel art, and change any part of them later"
+      "description": "Lets Claude draw 3D renders, icons, logos, game UI and pixel art, and change any part of them later"
     }
   ]
 }

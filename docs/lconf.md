@@ -56,7 +56,7 @@ Angles are in degrees: 0 is right, 90 is down, 180 is left and -90 is up. `rotat
 | `blob` | `points: ...`, a smooth closed shape through all of them |
 | `path` | `d: "M0 0 L50 0 Z"`, as in SVG |
 | `text` | `text: "HI"`, `size`, `font: "Name"`, `weight: 100` to `900`, `italic: true`, `spacing`, `line_height`, `align: left` |
-| `image` | `file: "photo.png"`, `size: 200, 100` |
+| `image` | `file: "photo.png"`, `size: 200, 100`, `cutout: 10%`. See Images |
 | `sprite` | `rows`, `colors`, `pixel: 16`. See Pixel art |
 
 Shapes sit around their center. Those made of `points` or a `path` are where their points say.
@@ -141,7 +141,7 @@ A blend only sees what's in the same group or shape.
 | Stripes | `stripes(#fff2, #0000, width=20, angle=45)` |
 | Dots | `dots(#fff4, #0000, r=6, gap=24)` |
 | Checkers | `checker(#fff, #ccc, size=20)` |
-| A picture, stretched over the shape | `image("photo.png")` |
+| A picture. Fills the shape, and leaves out what's too much | `image("photo.png")` |
 
 A gradient's colors are spread evenly. To place one, write it as `(#fff, 30%)`.
 
@@ -168,6 +168,66 @@ They work on the object with everything in it, one after another in the order th
 | `adjust` | `brightness=0%, contrast=0%, saturation=0%, hue=0` |
 
 Values can go in order (`shadow: 0, 20, 30, #0008`) or by name (`shadow: y=20, color=#0008`). Shadows and light keep their direction when an object is turned.
+
+## Images
+
+PNG, JPG, WebP and GIF files can be used from the same folder, or below it. `lisa paste photo.png` saves the picture that's on the clipboard.
+
+- `image { file: "photo.png"; size: 400 }` keeps its proportions. With two numbers it's cropped to fit.
+- `cutout: 10%` clears a plain background, starting from the edges. A higher number clears more colors.
+- `circle { r: 200; fill: image("photo.png") }` crops it into a shape. `image("photo.png", 10%)` also cuts it out.
+
+## 3D models
+
+A `model` holds solid things. Lisa lights them and works out the shadows and reflections. For everything around it, a model is a flat object like any other, so it can have an `outline`, a `glow` or something in front of it.
+
+```lconf
+origin: center
+model potion {
+  size: 700, 900
+  view: 25, 12
+  floor: shadow
+  lathe glass { points: (0, 0), (50, 0), (66, 40), (50, 84), (20, 100), (20, 130), (0, 130); round: 14; color: #cfe4ff; material: glass }
+  lathe liquid { points: (0, 5), (46, 5), (60, 40), (56, 62), (0, 62); round: 10; color: #ff3d68; shine: 70% }
+  cylinder cork { at: 0, 138; r: 18, 22; height: 26; round: 4; color: #c98a4e; material: wood }
+}
+```
+
+In a model, x goes right, **y goes up** and z comes towards the viewer. It's scaled to fill its `size`, so any units work.
+
+| Setting of the model | What it does |
+| --- | --- |
+| `size: 900` or `size: 900, 700` | The space it fills |
+| `view: 30, 18` | How far the camera goes around to the right, and up. Or `front`, `side`, `back`, `top`, `iso`, `hero` |
+| `lens: 25` | How wide the lens is. 0 has no perspective |
+| `light: -40, 50, #fff7eb` | Where the light comes from: around, seen from the camera, and up. And its color |
+| `rim: #bfd9ff` | The color of the light from behind, or `none` |
+| `floor: shadow` | Catches the shadow. A number after it isn't needed, but `floor: -20` puts it at a height |
+
+| Solid | Its settings |
+| --- | --- |
+| `ball` | `r: 30`, or `r: 30, 20, 25` |
+| `box` | `size: 60, 40, 30`, `round: 5` |
+| `cylinder` | `r: 20` or `r: 20, 10` (bottom, top), `height: 50`, `round: 3` |
+| `donut` | `r: 40, 6` (to the middle of the tube, and the tube). Faces the front |
+| `limb` | `points: (0, 0, 0), (20, 30, 5)`, `width: 20, 8`. A smooth tube |
+| `slab` | `depth: 12`, `round: 3`. Gives the flat objects in it a thickness. They have y going down, as always |
+| `lathe` | `points: (0, 0), (40, 0), (30, 80)`, `round: 6`. An outline from the middle outwards, spun around the y axis |
+
+A `group` holds solids together. `smooth: 12` melts them into each other, and a `cut` in it takes away from the others. A `cut` with a `color` paints the inside.
+
+| Setting of solids and groups | What it does |
+| --- | --- |
+| `at: 10, 20, 5` | Where it goes |
+| `rotate: 90, 0, 0` or `rotate: z=20` | Turns it around x, then y, then z, against the clock when the axis points at you |
+| `scale: 1.5` | One number |
+| `mirror: x` | Adds a flipped copy. Also `y` and `z` |
+| `repeat: 8, rotate=45` | Copies around the y axis, or moved with `x=`, `y=`, `z=`, or with `scale=` |
+| `color: #f00` | A color, or a paint seen from the front |
+| `material: metal` | `plastic`, `matte`, `skin`, `metal`, `stone`, `wood`, `cloth`, `glass`, or `light`, which glows |
+| `shine: 80%` | From dull to polished |
+
+Colors and materials of a group are for everything in it that has none of its own.
 
 ## Your own objects
 
