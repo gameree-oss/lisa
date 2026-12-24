@@ -1,0 +1,34 @@
+// A flat logo. Half of the face is drawn, and `mirror` adds the other half.
+canvas: 1024, 1024
+origin: center
+background: #14213d
+export: "fox.png", 512
+
+fur = #ff7a33
+cream = #fff1e0
+night = #2a1a2e
+
+group fox {
+  at: 0, 30
+  group ears {
+    mirror: x
+    poly { points: (-330, -380), (-60, -190), (-300, 40); round: 40; fill: linear(darken(fur, 12%), fur) }
+    poly { points: (-288, -300), (-130, -180), (-268, -40); round: 26; fill: night }
+  }
+  group face {
+    fill: linear(lighten(fur, 14%), fur, darken(fur, 8%))
+    blob { points: (0, -240), (190, -205), (320, -30), (290, 130), (130, 270), (0, 370), (-130, 270), (-290, 130), (-320, -30), (-190, -205) }
+    inside cheeks {
+      mirror: x
+      blob { points: (-360, 40), (-200, 30), (-70, 130), (0, 250), (0, 420), (-200, 380), (-380, 200); fill: cream }
+    }
+    inside { opacity: 16%; rect { size: 400, 900; at: 200, 0; fill: night } }
+  }
+  group eyes {
+    mirror: x
+    circle { r: 34, 42; at: -138, 10; fill: night; circle { r: 11; at: -8, -15; fill: #fff } }
+    brush { points: (-196, -62), (-150, -88), (-96, -72); width: 4, 20, 4; fill: night }
+  }
+  poly nose { points: (-52, 214), (52, 214), (0, 276); round: 26; fill: night }
+  shadow: 0, 30, 50, #00000070
+}

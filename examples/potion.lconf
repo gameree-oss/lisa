@@ -1,0 +1,54 @@
+// A health potion. Change `liquid` for the other kinds.
+canvas: 1024, 1024
+origin: center
+export: "potion.png", 512
+
+liquid = #ff3d68
+glass = #cfe9ff
+back = #8da9d6
+ink = #3b0f2b
+
+group potion {
+  at: 0, 40
+  rotate: 10
+
+  group bottle {
+    fill: linear(lighten(back, 30%), back)
+    circle { r: 290; at: 0, 100 }
+    rect { size: 170, 260; at: 0, -230; radius: 20 }
+
+    inside liquid {
+      blob surface {
+        points: (-330, 60), (-160, 30), (0, 50), (160, 70), (330, 40), (330, 420), (0, 460), (-330, 420)
+        fill: linear(lighten(liquid, 22%), liquid, darken(hue(liquid, -20), 40%))
+      }
+      circle { r: 26; at: -90, 190; fill: #ffffff60 }
+      circle { r: 16; at: 70, 130; fill: #ffffff60 }
+      circle { r: 36; at: 120, 250; fill: #ffffff38 }
+      circle { r: 12; at: -20, 290; fill: #ffffff60 }
+    }
+    inside { circle { r: 290; at: 0, 100; fill: none; stroke: #ffffff90, 22, side=inside } }
+    inside shine {
+      brush { points: (-205, 170), (-215, 50), (-130, -60); width: 14, 52, 14; fill: #ffffffd0 }
+      circle { r: 20; at: -180, 240; fill: #ffffffd0 }
+    }
+    inner_shadow: -20, -30, 40, alpha(darken(liquid, 60%), 60%)
+  }
+
+  rect lip { size: 240, 62; radius: 31; at: 0, -330; fill: linear(#ffffff, glass, darken(glass, 25%)); bevel: 14 }
+  poly cork {
+    points: (-78, -470), (78, -470), (66, -358), (-66, -358)
+    round: 18
+    fill: linear(#d99a5b, #9c5f2e)
+    rect { size: 200, 130; at: 0, -415; fill: noise(#5a2d1050, #0000, size=(26, 14), contrast=3) }
+    bevel: 16
+  }
+  group heart {
+    at: 0, 130
+    fill: linear(#ffffff, #ffd3de)
+    path { d: "M0 95 C-150 5 -105 -95 -45 -80 C-20 -74 -5 -58 0 -40 C5 -58 20 -74 45 -80 C105 -95 150 5 0 95 Z" }
+    shadow: 0, 8, 10, alpha(ink, 60%)
+  }
+  outline: 20, ink
+  shadow: 0, 26, 30, #00000070
+}

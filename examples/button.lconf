@@ -1,0 +1,38 @@
+// A button for a game's menu. Change `label` and `color` for the others:
+//   lisa export button.lconf --set 'label="SHOP"' --set 'color=#ff9d2e' -o shop.png
+canvas: 720, 300
+origin: center
+
+label = "PLAY"
+color = #38d16a
+
+group button {
+  at: 0, -8
+
+  rect face {
+    size: 600, 190
+    radius: 60
+    fill: linear(lighten(color, 18%), color, darken(color, 12%))
+
+    // Shine across the top half
+    rect shine { size: 560, 84; radius: 42; at: 0, -42; fill: linear(#ffffff90, #ffffff10) }
+    rect { size: 800, 300; fill: stripes(#ffffff14, #ffffff00, width=34, angle=30) }
+    inner_shadow: 0, -10, 6, alpha(darken(color, 45%), 55%)
+  }
+
+  text label {
+    text: label
+    font: "Noto Sans"
+    weight: 900
+    size: 104
+    spacing: 4
+    at: 0, -4
+    fill: linear(#ffffff, lighten(color, 80%))
+    extrude: 0, 8, darken(color, 50%)
+    outline: 7, darken(color, 50%)
+  }
+
+  extrude: 0, 24, darken(color, 38%), darken(color, 50%)
+  outline: 9, darken(color, 72%)
+  shadow: 0, 10, 14, #00000066
+}

@@ -1,0 +1,30 @@
+// Pixel art, letter by letter.
+canvas: 512, 512
+origin: center
+background: linear(#2b2350, #4b3a7c)
+export: "slime.png"
+
+sprite floor {
+  pixel: 32
+  at: 0, 224
+  colors: a=#6d57a8, b=#5b4793
+  rows: "abababababababab", "bbbbbbbbbbbbbbbb"
+}
+
+sprite slime {
+  pixel: 24
+  at: 0, 60
+  colors: k=#12331f, g=#4fd66b, l=#9bf5a0, d=#2c9c51, w=#ffffff, e=#12331f, p=#ff8fa3
+  rows: "....kkkkkk....",
+        "..kkggggggkk..",
+        ".kgllgggggggk.",
+        ".kglggggggggk.",
+        "kggggggggggggk",
+        "kgggewggewgggk",
+        "kgggeeggeegggk",
+        "kgppkggggkppgk",
+        "kggggkkkkggggk",
+        "kddggggggggddk",
+        ".kddddddddddk.",
+        "..kkkkkkkkkk.."
+}

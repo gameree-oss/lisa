@@ -1,0 +1,108 @@
+// A treasure chest, as an icon for a game's shop.
+canvas: 1024, 1024
+origin: center
+export: "chest.png", 512
+
+use "gems.lconf"
+
+wood = #b5642c
+gold = #ffc531
+ink = #3a1a12
+
+object rivet {
+  circle { r: 13; fill: radial(lighten(gold, 50%), gold, darken(gold, 30%), at=(-0.3, -0.4), r=1.5) }
+}
+
+circle light {
+  r: 480
+  fill: radial(#ffd86b, alpha(#ffb52e, 45%), alpha(#ffb52e, 0%))
+}
+
+group chest {
+  at: 0, 60
+
+  // The inside of the lid, behind the treasure.
+  group lid {
+    at: 0, -150
+    poly back {
+      points: (-300, 60), (-335, -120), (-250, -215), (250, -215), (335, -120), (300, 60)
+      round: 60
+      fill: linear(darken(wood, 20%), darken(wood, 60%))
+      bevel: 34, 0.7
+      poly { points: (-250, 60), (-280, -95), (-215, -160), (215, -160), (280, -95), (250, 60); round: 46; fill: linear(#2b100c, #6b3014); inner_shadow: 0, 24, 40, #000000c0 }
+    }
+    group bands {
+      mirror: x
+      poly { points: (-318, 60), (-352, -128), (-268, -228), (-205, -228), (-262, -112), (-240, 60); round: 22; fill: linear(lighten(gold, 20%), gold, darken(gold, 25%)); bevel: 16, 0.8 }
+      rivet { at: -292, -96 }
+    }
+  }
+
+  group treasure {
+    at: 0, -112
+    blob pile {
+      points: (-262, 60), (-225, -28), (-120, -84), (0, -112), (120, -84), (225, -28), (262, 60)
+      fill: linear(lighten(gold, 10%), darken(gold, 25%))
+    }
+    group coins {
+      coin { at: -205, 4; rotate: -24; scale: 1, 0.8 }
+      coin { at: 205, 4; rotate: 24; scale: 1, 0.8 }
+      coin { at: -128, -48; rotate: -14; scale: 1.1, 0.95 }
+      coin { at: 128, -52; rotate: 16; scale: 1.1, 0.95 }
+      coin { at: -58, -8; scale: 1.15 }
+      coin { at: 72, -6; scale: 1.15; rotate: 12 }
+      coin { at: -10, -104; scale: 1.1; rotate: 8 }
+      shadow: 0, 6, 8, #7a3d0080
+    }
+    gem ruby { at: 0, -46; scale: 1.25; rotate: -10; shadow: 0, 8, 10, #5a200080 }
+    gem { color = #38c6ff; at: -170, -36; scale: 0.8; rotate: -28; shadow: 0, 6, 8, #5a200080 }
+    gem { color = #4be38a; at: 172, -40; scale: 0.85; rotate: 24; shadow: 0, 6, 8, #5a200080 }
+  }
+
+  group box {
+    at: 0, 110
+    rect body {
+      size: 640, 330
+      radius: 20, 20, 60, 60
+      fill: linear(lighten(wood, 12%), wood, darken(wood, 35%))
+      // Planks
+      rect { size: 700, 9; at: 0, -52; repeat: 2, y=104; fill: darken(wood, 50%); shadow: 0, 5, 0, #ffffff30 }
+      rect { size: 700, 330; fill: noise(#00000050, #00000000, size=(160, 9), contrast=2.4) }
+      bevel: 30, 0.7
+    }
+    rect rim {
+      size: 690, 74
+      radius: 26
+      at: 0, -160
+      fill: linear(lighten(gold, 30%), gold, darken(gold, 22%))
+      bevel: 18, 0.7
+      shadow: 0, 14, 12, #2a0c0090
+    }
+    group bands {
+      mirror: x
+      rect { size: 84, 306; radius: 6, 6, 20, 56; at: -266, 20; fill: linear(gold, darken(gold, 30%)); bevel: 16, 0.8 }
+      rivet { at: -266, -60; repeat: 3, y=84 }
+      rivet { at: -266, -160 }
+    }
+    group lock {
+      at: 0, -118
+      rect plate { size: 150, 170; radius: 34, 34, 70, 70; fill: linear(lighten(gold, 40%), gold, darken(gold, 18%)); bevel: 22, 0.8; shadow: 0, 12, 14, #2a0c00a0 }
+      group keyhole {
+        at: 0, -4
+        fill: linear(#1d0a06, #4a2010)
+        circle { r: 24; at: 0, -14 }
+        poly { points: (-12, 0), (12, 0), (20, 48), (-20, 48); round: 6 }
+        shadow: 0, 4, 0, #ffffff70
+      }
+    }
+  }
+  outline: 20, ink
+  shadow: 0, 26, 30, #2a0c0080
+}
+
+group sparkles {
+  star { tips: 4; r: 58, 12; at: -330, -330; round: 4; fill: #fff }
+  star { tips: 4; r: 36, 8; at: 372, -270; fill: #fff }
+  star { tips: 4; r: 24, 6; at: 300, -372; fill: #fff }
+  glow: 26, #ffe48a
+}

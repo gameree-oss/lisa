@@ -1,0 +1,31 @@
+// Objects to use in other pictures.
+
+object gem {
+  color = #ff4d6d
+
+  poly body {
+    points: (-34, -30), (34, -30), (56, -2), (0, 52), (-56, -2)
+    round: 5
+    fill: linear(lighten(color, 25%), color, darken(color, 35%))
+
+    // Facets, light at the top left and dark at the bottom right.
+    poly { points: (-34, -30), (34, -30), (24, -2), (-24, -2); fill: #ffffff70 }
+    poly { points: (-34, -30), (-24, -2), (-56, -2); fill: #ffffff38 }
+    poly { points: (34, -30), (56, -2), (24, -2); fill: #ffffff18 }
+    poly { points: (-56, -2), (-24, -2), (0, 52); fill: #ffffff10 }
+    poly { points: (56, -2), (24, -2), (0, 52); fill: #00000038 }
+  }
+  star { tips: 4; r: 13, 3; at: -30, -20; fill: #fff }
+}
+
+object coin {
+  gold = #ffc531
+
+  circle body {
+    r: 40
+    fill: linear(lighten(gold, 25%), gold, darken(gold, 22%))
+    ring { r: 40, 31; fill: linear(lighten(gold, 45%), gold); opacity: 80% }
+    stroke: darken(gold, 45%), 3, side=inside
+    star { r: 19, 9; round: 3; fill: darken(gold, 25%); shadow: 0, 2, 0, #ffffff80 }
+  }
+}
