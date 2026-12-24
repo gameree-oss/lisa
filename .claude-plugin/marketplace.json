@@ -1,0 +1,12 @@
+{
+  "name": "lisa",
+  "description": "Lisa, for drawing with Claude Code",
+  "owner": { "name": "Gameree" },
+  "plugins": [
+    {
+      "name": "lisa",
+      "source": "./",
+      "description": "Lets Claude draw icons, logos, game UI and pixel art, and change any part of them later"
+    }
+  ]
+}
