@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::color::Color;
+use crate::picture::Picture;
 use crate::shapes::polar;
 
 #[derive(Clone, Debug)]
@@ -51,18 +52,8 @@ pub enum Paint {
         b: Color,
         size: f32,
     },
-    /// Stretched over the shape.
+    /// Fills the shape without being stretched.
     Picture(Arc<Picture>),
-}
-
-/// Pixels to paint with, from a file or a sprite's rows.
-#[derive(Debug)]
-pub struct Picture {
-    pub width: usize,
-    pub height: usize,
-    pub pixels: Vec<Color>,
-    /// Keep hard edges between pixels.
-    pub sharp: bool,
 }
 
 /// The shape's bounds, in its own coordinates.
@@ -126,38 +117,14 @@ impl Paint {
                 let odd = ((x / size).floor() + (y / size).floor()).rem_euclid(2.0) >= 1.0;
                 if odd { *b } else { *a }
             }
-            Paint::Picture(picture) => picture.at(u / 2.0 + 0.5, v / 2.0 + 0.5),
-        }
-    }
-}
-
-impl Picture {
-    fn at(&self, u: f32, v: f32) -> Color {
-        let (x, y) = (u * self.width as f32, v * self.height as f32);
-        let get = |x: f32, y: f32| {
-            let x = (x.max(0.0) as usize).min(self.width - 1);
-            let y = (y.max(0.0) as usize).min(self.height - 1);
-            self.pixels[y * self.width + x]
-        };
-        if self.sharp {
-            return get(x, y);
-        }
-        let (x, y) = (x - 0.5, y - 0.5);
-        let (fx, fy) = (x - x.floor(), y - y.floor());
-        let mut sum = [0.0; 4];
-        for (dx, dy, w) in [
-            (0.0, 0.0, (1.0 - fx) * (1.0 - fy)),
-            (1.0, 0.0, fx * (1.0 - fy)),
-            (0.0, 1.0, (1.0 - fx) * fy),
-            (1.0, 1.0, fx * fy),
-        ] {
-            let c = get(x.floor() + dx, y.floor() + dy);
-            for (s, v) in sum.iter_mut().zip([c.r * c.a, c.g * c.a, c.b * c.a, c.a]) {
-                *s += v * w;
+            Paint::Picture(picture) => {
+                // Fills the whole shape, and what's too much on one side is left out.
+                let (w, h) = (picture.width as f32, picture.height as f32);
+                let size = (b.w / w).max(b.h / h).max(1e-9);
+                let (w, h) = (w * size, h * size);
+                picture.at(u * b.w / w / 2.0 + 0.5, v * b.h / h / 2.0 + 0.5, px / w)
             }
         }
-        let a = sum[3].max(1e-6);
-        Color::new(sum[0] / a, sum[1] / a, sum[2] / a, sum[3])
     }
 }
 

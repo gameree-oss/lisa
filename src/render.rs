@@ -10,6 +10,7 @@ use crate::color::Color;
 use crate::effects;
 use crate::error::Pos;
 use crate::layer::{Area, How, Layer, over, premultiply};
+use crate::model;
 use crate::paint::{Bounds, Paint};
 use crate::read::built_in;
 use crate::scene::{Blend, Item, Mirror, Role, Scene, Shape, Side, Stroke};
@@ -172,6 +173,44 @@ fn size(v: f32) -> usize {
     v.round().max(1.0) as usize
 }
 
+/// Draws items on their own, wherever they are.
+pub fn flat(items: &[Item], scale: f32) -> Option<Layer> {
+    const FAR: i32 = 8192;
+    let all = Area {
+        x0: -FAR,
+        y0: -FAR,
+        x1: FAR,
+        y1: FAR,
+    };
+    let drawer = Drawer {
+        canvas: all,
+        clip: all,
+        found: None,
+    };
+    let mut layer = None;
+    drawer.items(
+        &mut layer,
+        items,
+        Transform::from_scale(scale, scale),
+        |_| true,
+    );
+    layer
+}
+
+/// A path filled with white.
+pub fn outline_layer(path: &Path, scale: f32) -> Option<Layer> {
+    let path = path
+        .clone()
+        .transform(Transform::from_scale(scale, scale))?;
+    let area = around(&path, 2.0);
+    let cover = cover(&path, FillRule::Winding, area)?;
+    let mut layer = Layer::new(area);
+    for (p, c) in layer.pixels.iter_mut().zip(cover) {
+        *p = [c; 4];
+    }
+    Some(layer)
+}
+
 fn draw(scene: &Scene, view: View, (w, h): (usize, usize), found: Option<&Found>) -> Layer {
     let canvas = Area {
         x0: 0,
@@ -180,6 +219,7 @@ fn draw(scene: &Scene, view: View, (w, h): (usize, usize), found: Option<&Found>
         y1: h as i32,
     };
     let drawer = Drawer {
+        canvas: canvas.grow(16.0),
         // Effects can reach in from outside of the canvas.
         clip: canvas.grow(w.max(h) as f32 * 0.25),
         found,
@@ -202,6 +242,7 @@ fn draw(scene: &Scene, view: View, (w, h): (usize, usize), found: Option<&Found>
 }
 
 struct Drawer<'a> {
+    canvas: Area,
     clip: Area,
     found: Option<&'a Found>,
 }
@@ -274,6 +315,24 @@ impl Drawer<'_> {
     }
 
     fn content(&self, item: &Item, ts: Transform) -> Option<Layer> {
+        if let Some(model) = &item.model {
+            let (layer, touched) = {
+                // Off the canvas, only effects could still show it.
+                let clip = if item.effects.is_empty() {
+                    self.canvas.and(&self.clip)
+                } else {
+                    self.clip
+                };
+                model::draw(item, model, ts, clip, self.found.is_some())?
+            };
+            if let Some(mut found) = self.found.and_then(|f| f.lock().ok()) {
+                for (item, area) in touched {
+                    let known = found.entry(item).or_insert(area);
+                    *known = known.with(&area);
+                }
+            }
+            return Some(layer);
+        }
         let mut layer = None;
         if let Some(shape) = &item.shape {
             let (cover, bounds) = self.shape(item, shape, ts)?;
@@ -437,7 +496,7 @@ fn rule(shape: &Shape) -> FillRule {
     }
 }
 
-fn scale_of(ts: Transform) -> f32 {
+pub fn scale_of(ts: Transform) -> f32 {
     (ts.sx * ts.sy - ts.kx * ts.ky).abs().sqrt()
 }
 

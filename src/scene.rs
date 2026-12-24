@@ -5,6 +5,7 @@ use tiny_skia::{LineCap, LineJoin, Path};
 use crate::color::Color;
 use crate::error::Pos;
 use crate::paint::Paint;
+use crate::space::V3;
 
 #[derive(Debug)]
 pub struct Scene {
@@ -39,6 +40,16 @@ pub struct Item {
     pub blend: Blend,
     pub role: Role,
     pub hidden: bool,
+    /// Set on items in a model, which are solid.
+    pub at3: V3,
+    pub rotate3: V3,
+    pub mirror3: Option<(f32, f32, f32)>,
+    pub solid: Option<Solid>,
+    pub look: Look,
+    /// How far the items in a group melt into each other.
+    pub smooth: f32,
+    /// Set on the model itself.
+    pub model: Option<Model>,
     pub items: Vec<Item>,
 }
 
@@ -64,7 +75,66 @@ pub struct Repeat {
     pub rotate: f32,
     pub x: f32,
     pub y: f32,
+    pub z: f32,
     pub scale: f32,
+}
+
+#[derive(Clone, Debug)]
+pub enum Solid {
+    Ball(V3),
+    Box(V3, f32),
+    /// The radius at the bottom and at the top.
+    Cylinder {
+        r: (f32, f32),
+        height: f32,
+        round: f32,
+    },
+    Donut(f32, f32),
+    Limb(Vec<V3>, Vec<f32>),
+    /// The items in it are flat, and get a thickness.
+    Slab {
+        depth: f32,
+        round: f32,
+    },
+    /// Spun around the y axis.
+    Lathe(Path),
+}
+
+/// What a solid is made of. Nothing means the same as what it's in.
+#[derive(Clone, Debug, Default)]
+pub struct Look {
+    pub color: Option<Paint>,
+    pub material: Option<Material>,
+    pub shine: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Material {
+    Plastic,
+    Matte,
+    Skin,
+    Metal,
+    Stone,
+    Wood,
+    Cloth,
+    Glass,
+    Light,
+}
+
+/// How a model is looked at.
+#[derive(Clone, Debug)]
+pub struct Model {
+    pub size: (f32, f32),
+    pub turn: f32,
+    pub tilt: f32,
+    /// How wide the lens is, in degrees. 0 has no perspective.
+    pub lens: f32,
+    /// Where the light comes from, seen from the front: around, and up.
+    pub light: (f32, f32),
+    pub light_color: Color,
+    pub rim: Color,
+    /// A floor that only shows shadows, at a height or under everything.
+    pub floor: Option<Option<f32>>,
 }
 
 /// What an item does to what's already there.

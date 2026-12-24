@@ -7,7 +7,9 @@ license = "GPL-3.0-only"
 repository = "https://github.com/gameree-oss/lisa"
 
 [dependencies]
+arboard = { version = "3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 fontdb = "0.23"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 rayon = "1"
 rustybuzz = "0.20"
 svgtypes = "0.16"
@@ -16,3 +18,7 @@ tiny-skia = "0.12"
 # Drawing is slow without this, also while developing.
 [profile.dev]
 opt-level = 2
+
+[profile.release]
+codegen-units = 1
+lto = "thin"

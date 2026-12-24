@@ -19,15 +19,19 @@ Lisa draws the pictures that .lconf files describe.
       --only NAME          Draw that part alone
       --grid               Show the coordinates
       --gray               Without color, to check light and dark
-      --sizes              At 256, 128, 64 and 32 pixels, on dark and on light
+      --sizes              At 192, 96, 48 and 32 pixels, on dark and on light
       --compare REF.png    Next to another picture
       -o, --size           Like for export
   lisa parts FILE          List the named parts, their lines and places
+  lisa paste [NAME.png]    Save the picture on the clipboard, to use it in a file
   lisa fonts [WORD]        List the fonts on this computer
   lisa docs                Everything a .lconf file can have
 
   --set 'gold=#f00'        Replace a named value, for any command with a FILE
 ";
+
+/// Large enough to judge a picture, and small enough to be cheap for Claude to see.
+const LOOK_SIZE: f32 = 640.0;
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -94,6 +98,11 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
         "help" | "--help" | "-h" => print!("{HELP}"),
         "--version" | "-V" => println!("lisa {}", env!("CARGO_PKG_VERSION")),
         "docs" => print!("{}", include_str!("../docs/lconf.md")),
+        "paste" => {
+            let name = args.first().map_or("pasted.png", String::as_str);
+            let (w, h) = lisa::picture::paste(Path::new(name))?;
+            println!("{name} ({w}x{h})");
+        }
         "fonts" => {
             let word = args.first().map(|w| w.to_lowercase()).unwrap_or_default();
             for name in lisa::text::families() {
@@ -178,7 +187,7 @@ fn look(args: &Args) -> Result<(), String> {
     let Loaded {
         mut scene, file, ..
     } = load(args)?;
-    let mut size = args.size.unwrap_or(1024.0);
+    let mut size = args.size.unwrap_or(LOOK_SIZE);
     let mut view = scene.whole(size.min(size * scene.width / scene.height));
     if let Some(name) = &args.part {
         view = zoom(&scene, name, size)?;
@@ -191,13 +200,13 @@ fn look(args: &Args) -> Result<(), String> {
 
     let mut picture = if args.sizes {
         let mut all = Vec::new();
-        for width in [256.0, 128.0, 64.0, 32.0] {
+        for width in [192.0, 96.0, 48.0, 32.0] {
             all.push(render(&scene, scene.whole(width))?);
         }
         look::sizes(&all).ok_or("the picture is too large")?
     } else {
         if args.compare.is_some() {
-            size = size.min(768.0);
+            size = size.min(480.0);
             view.scale *= size / (view.w.max(view.h) * view.scale);
         }
         look::checkered(&render(&scene, view)?)
@@ -206,8 +215,7 @@ fn look(args: &Args) -> Result<(), String> {
         look::grid(&mut picture, view);
     }
     if let Some(path) = &args.compare {
-        let other = Pixmap::load_png(path)
-            .map_err(|e| format!("can't read {} as a PNG: {e}", path.display()))?;
+        let other = lisa::picture::pixmap(path)?;
         let scale = picture.height() as f32 / other.height() as f32;
         let width = (other.width() as f32 * scale).round().max(1.0) as u32;
         let mut same = Pixmap::new(width, picture.height()).ok_or("the picture is too large")?;

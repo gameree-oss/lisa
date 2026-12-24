@@ -4,15 +4,20 @@ use std::collections::HashMap;
 use std::path::{Component, Path as FilePath, PathBuf};
 use std::sync::Arc;
 
-use tiny_skia::{LineCap, LineJoin, Pixmap};
+use tiny_skia::{LineCap, LineJoin};
 
 use crate::color::Color;
 use crate::error::{Error, Pos, Result, Source, err, suggest};
 use crate::lexer::lex;
-use crate::paint::{Paint, Picture};
+use crate::paint::Paint;
 use crate::parser::{Arg, Block, Entry, EntryKind, Expr, ExprKind, parse};
-use crate::scene::{Blend, Effect, Item, Mirror, Repeat, Role, Scene, Shape, Side, Stroke};
+use crate::picture::Picture;
+use crate::scene::{
+    Blend, Effect, Item, Look, Material, Mirror, Model, Repeat, Role, Scene, Shape, Side, Solid,
+    Stroke,
+};
 use crate::shapes::{self, Point};
+use crate::space::{V3, v3};
 use crate::text;
 
 #[derive(Clone, Debug)]
@@ -42,6 +47,8 @@ impl Value {
 struct Val {
     name: Option<String>,
     value: Value,
+    /// The word it was written as, in case that means something to the setting.
+    word: Option<String>,
     pos: Pos,
 }
 
@@ -72,8 +79,23 @@ const SHAPES: &[(&str, &[&str])] = &[
             "align",
         ],
     ),
-    ("image", &["file", "size"]),
+    ("image", &["file", "size", "cutout"]),
     ("sprite", &["rows", "colors", "pixel"]),
+    ("model", &["size", "view", "lens", "light", "rim", "floor"]),
+];
+/// What a model is made of.
+const SOLIDS: &[(&str, &[&str])] = &[
+    ("ball", &["r"]),
+    ("box", &["size", "round"]),
+    ("cylinder", &["r", "height", "round"]),
+    ("limb", &["points", "width"]),
+    ("donut", &["r"]),
+    ("slab", &["depth", "round"]),
+    ("lathe", &["points", "round"]),
+];
+const SOLID_GROUPS: &[&str] = &["group", "cut"];
+const SOLID_COMMON: &[&str] = &[
+    "at", "rotate", "scale", "mirror", "repeat", "color", "material", "shine", "smooth", "hidden",
 ];
 const GROUPS: &[&str] = &["group", "layer", "inside", "cut", "mask"];
 const COMMON: &[&str] = &[
@@ -113,6 +135,7 @@ const MAX_ITEMS: usize = 50_000;
 const MAX_DEPTH: usize = 64;
 pub const MAX_SIZE: f32 = 8192.0;
 
+type Own = HashMap<String, (Vec<Val>, Pos)>;
 type Names = HashMap<String, Value>;
 
 pub struct Reader {
@@ -127,6 +150,8 @@ pub struct Reader {
     frames: Vec<Names>,
     count: usize,
     depth: usize,
+    /// Whether what's read now is in a model.
+    solid: bool,
 }
 
 impl Reader {
@@ -141,6 +166,7 @@ impl Reader {
             frames: Vec::new(),
             count: 0,
             depth: 0,
+            solid: false,
         }
     }
 
@@ -254,7 +280,7 @@ impl Reader {
         if !stays_inside(name) {
             return err(
                 pos,
-                "files have to be in the same folder as this one, or below it",
+                "files have to be in the same folder as this one, or below it. Copy it there first",
             );
         }
         Ok(self.folder.join(name))
@@ -335,6 +361,13 @@ impl Reader {
                 _ => Role::Paint,
             },
             hidden: false,
+            at3: V3::default(),
+            rotate3: V3::default(),
+            mirror3: None,
+            solid: None,
+            look: Look::default(),
+            smooth: 0.0,
+            model: None,
             items: Vec::new(),
         };
         self.depth += 1;
@@ -358,10 +391,21 @@ impl Reader {
             return result;
         }
 
-        let params = SHAPES.iter().find(|(k, _)| *k == kind).map(|(_, p)| *p);
-        if params.is_none() && !GROUPS.contains(&kind) {
-            let known = SHAPES.iter().map(|(k, _)| *k);
-            let known = known.chain(GROUPS.iter().copied());
+        let (shapes, groups) = kinds(self.solid);
+        let params = shapes.iter().find(|(k, _)| *k == kind).map(|(_, p)| *p);
+        if params.is_none() && !groups.contains(&kind) {
+            if built_in(kind) {
+                return err(
+                    item.pos,
+                    if self.solid {
+                        format!("`{kind}` is flat. In a `model`, put it in a `slab`")
+                    } else {
+                        format!("`{kind}` is solid, so it has to be in a `model`")
+                    },
+                );
+            }
+            let known = shapes.iter().map(|(k, _)| *k);
+            let known = known.chain(groups.iter().copied());
             let hint = suggest(kind, known.chain(self.objects.keys().map(String::as_str)));
             return err(item.pos, format!("there's no object `{kind}`{hint}"));
         }
@@ -369,7 +413,11 @@ impl Reader {
         let result = self.entries(item, body, &mut own, |_, _| false);
         self.frames.pop();
         result?;
-        if params.is_some() {
+        if kind == "model" {
+            item.model = Some(model(&own)?);
+        } else if params.is_some() && self.solid {
+            item.solid = Some(solid(kind, &own, item.pos)?);
+        } else if params.is_some() {
             self.shape(item, kind, own)?;
         }
         Ok(())
@@ -402,7 +450,7 @@ impl Reader {
         &mut self,
         item: &mut Item,
         block: &Block,
-        own: &mut HashMap<String, (Vec<Val>, Pos)>,
+        own: &mut Own,
         skip: fn(&Names, &String) -> bool,
     ) -> Result<()> {
         for entry in block.iter() {
@@ -421,8 +469,15 @@ impl Reader {
                     self.setting(item, key, vals, entry.pos, own)?;
                 }
                 EntryKind::Object { kind, name, body } => {
-                    let child = self.item(kind, name.clone(), body, entry.pos)?;
-                    item.items.push(child);
+                    let around = self.solid;
+                    self.solid = match item.kind.as_str() {
+                        "model" => true,
+                        "slab" => false,
+                        _ => around,
+                    };
+                    let child = self.item(kind, name.clone(), body, entry.pos);
+                    self.solid = around;
+                    item.items.push(child?);
                 }
                 EntryKind::Define(..) | EntryKind::Use(_) => {
                     return err(entry.pos, "this has to be outside of everything else");
@@ -438,15 +493,19 @@ impl Reader {
         key: &str,
         vals: Vec<Val>,
         pos: Pos,
-        own: &mut HashMap<String, (Vec<Val>, Pos)>,
+        own: &mut Own,
     ) -> Result<()> {
-        let params = SHAPES
+        let shapes = kinds(self.solid).0;
+        let params = shapes
             .iter()
             .find(|(k, _)| *k == item.kind)
             .map_or(&[][..], |(_, p)| *p);
         if params.contains(&key) {
             own.insert(key.into(), (vals, pos));
             return Ok(());
+        }
+        if self.solid {
+            return solid_setting(item, key, vals, pos, params);
         }
         match key {
             "at" => item.at = pair(&numbers(&vals, pos)?, pos, "at: 100, 200")?,
@@ -492,6 +551,7 @@ impl Reader {
                     rotate: p.n("rotate"),
                     x: p.n("x"),
                     y: p.n("y"),
+                    z: 0.0,
                     scale: p.n("scale"),
                 });
             }
@@ -519,14 +579,9 @@ impl Reader {
     }
 
     /// Works out the outline, now that all settings are known.
-    fn shape(
-        &mut self,
-        item: &mut Item,
-        kind: &str,
-        mut own: HashMap<String, (Vec<Val>, Pos)>,
-    ) -> Result<()> {
+    fn shape(&mut self, item: &mut Item, kind: &str, mut own: Own) -> Result<()> {
         let at = item.pos;
-        let need = |key: &str, own: &HashMap<String, (Vec<Val>, Pos)>| -> Result<Vec<f32>> {
+        let need = |key: &str, own: &Own| -> Result<Vec<f32>> {
             match own.get(key) {
                 Some((vals, pos)) => numbers(vals, *pos),
                 None => err(at, format!("this `{kind}` needs `{key}`")),
@@ -536,7 +591,7 @@ impl Reader {
             Some((vals, pos)) => one(vals, *pos),
             None => Ok(or),
         };
-        let points = |own: &HashMap<String, (Vec<Val>, Pos)>| match own.get("points") {
+        let points = |own: &Own| match own.get("points") {
             Some((vals, pos)) => points(vals, *pos),
             None => err(at, format!("this `{kind}` needs `points`")),
         };
@@ -635,7 +690,11 @@ impl Reader {
             "image" => {
                 let name = string_of("file")?
                     .ok_or_else(|| fail("this `image` needs `file: \"...\"`".into()))?;
-                let picture = self.picture(&name, at)?;
+                let cutout = match own.get("cutout") {
+                    Some((vals, pos)) => Some(one(vals, *pos)?),
+                    None => None,
+                };
+                let picture = self.picture(&name, cutout, at)?;
                 let (w, h) = (picture.width as f32, picture.height as f32);
                 let (w, h) = match own.contains_key("size") {
                     true => {
@@ -680,26 +739,13 @@ impl Reader {
         Ok(())
     }
 
-    fn picture(&self, name: &str, pos: Pos) -> Result<Arc<Picture>> {
+    fn picture(&self, name: &str, cutout: Option<f32>, pos: Pos) -> Result<Arc<Picture>> {
         let path = self.file(name, pos)?;
-        let pixmap = Pixmap::load_png(&path).map_err(|e| Error {
+        let picture = Picture::load(&path, cutout).map_err(|e| Error {
             pos: Some(pos),
-            message: format!("can't read {} as a PNG: {e}", path.display()),
+            message: format!("can't read {}: {e}", path.display()),
         })?;
-        Ok(Arc::new(Picture {
-            width: pixmap.width() as usize,
-            height: pixmap.height() as usize,
-            pixels: pixmap
-                .pixels()
-                .iter()
-                .map(|p| {
-                    let c = p.demultiply();
-                    let f = |v: u8| f32::from(v) / 255.0;
-                    Color::new(f(c.red()), f(c.green()), f(c.blue()), f(c.alpha()))
-                })
-                .collect(),
-            sharp: false,
-        }))
+        Ok(Arc::new(picture))
     }
 
     fn vals(&mut self, args: &[Arg]) -> Result<Vec<Val>> {
@@ -708,6 +754,10 @@ impl Reader {
                 Ok(Val {
                     name: arg.name.clone(),
                     value: self.value(&arg.value)?,
+                    word: match &arg.value.kind {
+                        ExprKind::Name(word) => Some(word.clone()),
+                        _ => None,
+                    },
                     pos: arg.value.pos,
                 })
             })
@@ -822,7 +872,14 @@ impl Reader {
                     size: p.n("size").max(0.1),
                 })
             }
-            "image" => Value::Paint(Paint::Picture(self.picture(&string(&vals, pos)?, pos)?)),
+            "image" => {
+                let cutout = match vals.get(1) {
+                    Some(val) => Some(number(val)?),
+                    None => None,
+                };
+                let picture = self.picture(&string(&vals, pos)?, cutout, pos)?;
+                Value::Paint(Paint::Picture(picture))
+            }
             "rgb" | "hsl" => {
                 let n = numbers(&vals, pos)?;
                 let ([a, b, c] | [a, b, c, _]) = n[..] else {
@@ -870,7 +927,270 @@ impl Reader {
 
 /// Whether a kind comes with Lisa, instead of being defined in a file.
 pub fn built_in(kind: &str) -> bool {
-    GROUPS.contains(&kind) || SHAPES.iter().any(|(k, _)| *k == kind)
+    [false, true].iter().any(|solid| {
+        let (shapes, groups) = kinds(*solid);
+        groups.contains(&kind) || shapes.iter().any(|(k, _)| *k == kind)
+    })
+}
+
+type Kinds = &'static [(&'static str, &'static [&'static str])];
+
+fn kinds(solid: bool) -> (Kinds, &'static [&'static str]) {
+    if solid {
+        (SOLIDS, SOLID_GROUPS)
+    } else {
+        (SHAPES, GROUPS)
+    }
+}
+
+/// Settings of everything in a model.
+fn solid_setting(
+    item: &mut Item,
+    key: &str,
+    vals: Vec<Val>,
+    pos: Pos,
+    params: &[&str],
+) -> Result<()> {
+    let three = |vals| -> Result<V3> {
+        let p = Params::new(vals, pos, &[("x", N(0.0)), ("y", N(0.0)), ("z", N(0.0))])?;
+        Ok(v3(p.n("x"), p.n("y"), p.n("z")))
+    };
+    match key {
+        "at" => item.at3 = three(vals)?,
+        "rotate" => item.rotate3 = three(vals)?,
+        "scale" => {
+            let scale = one(&vals, pos)?;
+            if scale <= 0.0 {
+                return err(pos, "in a model, `scale` is one number above 0");
+            }
+            item.scale = (scale, scale);
+        }
+        "mirror" => {
+            let flips = [
+                ("x", Some((-1.0, 1.0, 1.0))),
+                ("y", Some((1.0, -1.0, 1.0))),
+                ("z", Some((1.0, 1.0, -1.0))),
+                ("none", None),
+            ];
+            item.mirror3 = word(&vals, pos, &flips)?;
+        }
+        "repeat" => {
+            let spec = [
+                ("count", N(1.0)),
+                ("rotate", N(0.0)),
+                ("x", N(0.0)),
+                ("y", N(0.0)),
+                ("z", N(0.0)),
+                ("scale", N(1.0)),
+            ];
+            let p = Params::new(vals, pos, &spec)?;
+            let count = p.n("count");
+            if !(1.0..=200.0).contains(&count) || p.n("scale") <= 0.0 {
+                return err(pos, "in a model, `repeat` goes from 1 to 200");
+            }
+            item.repeat = Some(Repeat {
+                count: count as u32,
+                rotate: p.n("rotate"),
+                x: p.n("x"),
+                y: p.n("y"),
+                z: p.n("z"),
+                scale: p.n("scale"),
+            });
+        }
+        "color" | "fill" => item.look.color = paints(&vals)?.pop(),
+        "material" => item.look.material = Some(word(&vals, pos, MATERIALS)?),
+        "shine" => item.look.shine = Some(one(&vals, pos)?.clamp(0.0, 1.0)),
+        "smooth" => item.smooth = one(&vals, pos)?.max(0.0),
+        "hidden" => item.hidden = truth(&vals, pos)?,
+        _ => {
+            let kind = &item.kind;
+            let hint = suggest(key, SOLID_COMMON.iter().chain(params).copied());
+            let all: Vec<&str> = params.iter().chain(SOLID_COMMON).copied().collect();
+            let list = words(&all);
+            return err(
+                pos,
+                format!("in a model, `{kind}` has no setting `{key}`{hint}. It has {list}"),
+            );
+        }
+    }
+    Ok(())
+}
+
+const MATERIALS: &[(&str, Material)] = &[
+    ("plastic", Material::Plastic),
+    ("matte", Material::Matte),
+    ("skin", Material::Skin),
+    ("metal", Material::Metal),
+    ("stone", Material::Stone),
+    ("wood", Material::Wood),
+    ("cloth", Material::Cloth),
+    ("glass", Material::Glass),
+    ("light", Material::Light),
+];
+
+fn model(own: &Own) -> Result<Model> {
+    let mut model = Model {
+        size: (900.0, 900.0),
+        turn: 30.0,
+        tilt: 18.0,
+        lens: 25.0,
+        light: (-40.0, 50.0),
+        light_color: Color::new(1.0, 0.97, 0.92, 1.0),
+        rim: Color::new(0.75, 0.85, 1.0, 1.0),
+        floor: None,
+    };
+    if let Some((vals, pos)) = own.get("size") {
+        let n = numbers(vals, *pos)?;
+        model.size = (n[0], *n.get(1).unwrap_or(&n[0]));
+        if model.size.0 <= 0.0 || model.size.1 <= 0.0 {
+            return err(*pos, "the size has to be above 0");
+        }
+    }
+    if let Some((vals, pos)) = own.get("view") {
+        (model.turn, model.tilt) = match &vals[0].value {
+            Value::Word(_) => word(
+                vals,
+                *pos,
+                &[
+                    ("front", (0.0, 5.0)),
+                    ("side", (90.0, 5.0)),
+                    ("back", (180.0, 5.0)),
+                    ("top", (0.0, 80.0)),
+                    ("iso", (45.0, 35.0)),
+                    ("hero", (25.0, -8.0)),
+                ],
+            )?,
+            _ => pair(&numbers(vals, *pos)?, *pos, "view: 30, 18")?,
+        };
+    }
+    if let Some((vals, pos)) = own.get("lens") {
+        model.lens = one(vals, *pos)?.clamp(0.0, 100.0);
+    }
+    if let Some((vals, pos)) = own.get("light") {
+        let mut n = Vec::new();
+        for val in vals {
+            match &val.value {
+                Value::Color(c) => model.light_color = *c,
+                _ => n.push(number(val)?),
+            }
+        }
+        if !n.is_empty() {
+            model.light = pair(&n, *pos, "light: -40, 50, #fff")?;
+        }
+    }
+    if let Some((vals, pos)) = own.get("rim") {
+        model.rim = match &vals[0].value {
+            Value::Color(c) => *c,
+            Value::Word(w) if w == "none" => Color::BLACK,
+            _ => return err(*pos, "expected a color, or `none`"),
+        };
+    }
+    if let Some((vals, pos)) = own.get("floor") {
+        model.floor = match &vals[0].value {
+            Value::Num(n) => Some(Some(*n)),
+            _ => word(vals, *pos, &[("shadow", Some(None)), ("none", None)])?,
+        };
+    }
+    Ok(model)
+}
+
+fn solid(kind: &str, own: &Own, at: Pos) -> Result<Solid> {
+    let need = |key: &str| match own.get(key) {
+        Some((vals, pos)) => numbers(vals, *pos),
+        None => err(at, format!("this `{kind}` needs `{key}`")),
+    };
+    let opt = |key: &str, or: f32| match own.get(key) {
+        Some((vals, pos)) => one(vals, *pos),
+        None => Ok(or),
+    };
+    let three = |n: Vec<f32>| match n[..] {
+        [a] => Ok(V3::all(a)),
+        [a, b] => Ok(v3(a, b, a)),
+        [a, b, c] => Ok(v3(a, b, c)),
+        _ => err(at, "this takes up to three numbers"),
+    };
+    let above = |v: f32| v > 0.0;
+    let round = opt("round", 0.0)?.max(0.0);
+    let (solid, fine) = match kind {
+        "ball" => {
+            let r = three(need("r")?)?;
+            (Solid::Ball(r), above(r.x) && above(r.y) && above(r.z))
+        }
+        "box" => {
+            let s = three(need("size")?)?;
+            (Solid::Box(s, round), above(s.x) && above(s.y) && above(s.z))
+        }
+        "cylinder" => {
+            let r = need("r")?;
+            let r = (r[0], *r.get(1).unwrap_or(&r[0]));
+            let height = opt("height", r.0.max(r.1) * 2.0)?;
+            let fine = r.0 >= 0.0 && r.1 >= 0.0 && above(r.0 + r.1) && above(height);
+            (Solid::Cylinder { r, height, round }, fine)
+        }
+        "donut" => {
+            let r = need("r")?;
+            let thick = *r.get(1).unwrap_or(&(r[0] * 0.25));
+            (Solid::Donut(r[0], thick), above(r[0]) && above(thick))
+        }
+        "limb" => {
+            let Some((vals, pos)) = own.get("points") else {
+                return err(at, "this `limb` needs `points`");
+            };
+            let mut points = Vec::new();
+            for val in vals {
+                let n = numbers(std::slice::from_ref(val), val.pos)?;
+                match n[..] {
+                    [x, y] => points.push(v3(x, y, 0.0)),
+                    [x, y, z] => points.push(v3(x, y, z)),
+                    _ => return err(val.pos, "expected a point, like `(10, 20, 5)`"),
+                }
+            }
+            if points.len() < 2 {
+                return err(*pos, "write at least two points");
+            }
+            let width = need("width")?;
+            let fine = width.iter().all(|w| *w >= 0.0) && width.iter().any(|w| above(*w));
+            (Solid::Limb(points, width), fine)
+        }
+        "slab" => {
+            let depth = opt("depth", 20.0)?;
+            (Solid::Slab { depth, round }, above(depth))
+        }
+        _ => {
+            let Some((vals, pos)) = own.get("points") else {
+                return err(
+                    at,
+                    "this `lathe` needs `points`, like `(0, 0), (40, 0), (30, 80)`",
+                );
+            };
+            let half = points(vals, *pos)?;
+            if half.iter().any(|p| p.0 < 0.0) {
+                return err(
+                    *pos,
+                    "x is how far from the middle it is, so it can't be below 0",
+                );
+            }
+            // The other half, and y the way flat drawings have it.
+            let mut whole: Vec<Point> = half.iter().map(|p| (p.0, -p.1)).collect();
+            whole.extend(
+                half.iter()
+                    .rev()
+                    .filter(|p| p.0 > 0.0)
+                    .map(|p| (-p.0, -p.1)),
+            );
+            match shapes::polygon(&whole, round) {
+                Some(path) => (Solid::Lathe(path), true),
+                None => return err(*pos, "write at least two points"),
+            }
+        }
+    };
+    if !fine {
+        return err(
+            at,
+            format!("this `{kind}` has no size. Its numbers have to be above 0"),
+        );
+    }
+    Ok(solid)
 }
 
 fn stays_inside(name: &str) -> bool {
@@ -958,6 +1278,12 @@ fn truth(vals: &[Val], pos: Pos) -> Result<bool> {
 }
 
 fn word<T: Copy>(vals: &[Val], pos: Pos, known: &[(&str, T)]) -> Result<T> {
+    if let [val] = vals
+        && let Some(written) = &val.word
+        && let Some((_, value)) = known.iter().find(|(w, _)| w == written)
+    {
+        return Ok(*value);
+    }
     let found = match vals {
         [val] => match &val.value {
             Value::Word(w) => w.as_str(),
@@ -1391,10 +1717,7 @@ fn sprite(
             format!("this row has {n} pixels, while the first has {width}"),
         );
     }
-    Ok(Picture {
-        width,
-        height: lines.len(),
-        pixels: lines.into_iter().flat_map(|(line, _)| line).collect(),
-        sharp: true,
-    })
+    let height = lines.len();
+    let pixels = lines.into_iter().flat_map(|(line, _)| line).collect();
+    Ok(Picture::new(width, height, pixels, true))
 }

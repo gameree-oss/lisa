@@ -1,5 +1,6 @@
 //! Outlines of the shapes, around their own center unless they're made of points.
 
+use crate::space::V3;
 use tiny_skia::{Path, PathBuilder, Rect, Transform};
 
 pub type Point = (f32, f32);
@@ -129,6 +130,35 @@ pub fn arc(r: f32, from: f32, to: f32, slice: bool) -> Option<Path> {
     pb.finish()
 }
 
+/// Dots along a smooth line in space, with how thick it is at each.
+pub fn along3(points: &[V3], widths: &[f32]) -> Vec<(V3, f32)> {
+    let n = points.len();
+    let steps = if n <= 2 { 1 } else { 5 };
+    let total = (n - 1) * steps;
+    let get = |i: isize| points[i.clamp(0, n as isize - 1) as usize];
+    (0..=total)
+        .map(|i| {
+            let k = (i / steps).min(n - 2) as isize;
+            let t = i as f32 / steps as f32 - k as f32;
+            let (a, b, c, d) = (get(k - 1), get(k), get(k + 1), get(k + 2));
+            let p = b * 2.0
+                + (c - a) * t
+                + (a * 2.0 - b * 5.0 + c * 4.0 - d) * (t * t)
+                + (b * 3.0 - a - c * 3.0 + d) * (t * t * t);
+            (p * 0.5, width(widths, i as f32 / total as f32) / 2.0)
+        })
+        .collect()
+}
+
+/// The width at a part of the way, going smoothly from each to the next.
+fn width(widths: &[f32], t: f32) -> f32 {
+    let t = t * (widths.len() - 1) as f32;
+    let k = (t as usize).min(widths.len() - 1);
+    let next = widths[(k + 1).min(widths.len() - 1)];
+    let f = t - k as f32;
+    widths[k] + (next - widths[k]) * f * f * (3.0 - 2.0 * f)
+}
+
 /// The handles of the smooth curve from each point to the next.
 fn spline(points: &[Point], closed: bool) -> Vec<[Point; 4]> {
     let n = points.len() as i32;
@@ -179,14 +209,6 @@ pub fn brush(points: &[Point], widths: &[f32]) -> Option<Path> {
     const STEPS: usize = 20;
     let curves = spline(points, false);
     let total = curves.len() * STEPS;
-    let width_at = |i: usize| {
-        let t = i as f32 / total as f32 * (widths.len() - 1) as f32;
-        let k = (t as usize).min(widths.len() - 1);
-        let next = widths[(k + 1).min(widths.len() - 1)];
-        let f = t - k as f32;
-        let ease = f * f * (3.0 - 2.0 * f);
-        (widths[k] + (next - widths[k]) * ease) / 2.0
-    };
     let mut dots = Vec::with_capacity(total + 1);
     for i in 0..=total {
         let k = (i / STEPS).min(curves.len() - 1);
@@ -195,7 +217,8 @@ pub fn brush(points: &[Point], widths: &[f32]) -> Option<Path> {
         let w = [u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t];
         let x = (0..4).map(|j| curves[k][j].0 * w[j]).sum::<f32>();
         let y = (0..4).map(|j| curves[k][j].1 * w[j]).sum::<f32>();
-        dots.push((x, y, width_at(i).max(0.01)));
+        let r = width(widths, i as f32 / total as f32) / 2.0;
+        dots.push((x, y, r.max(0.01)));
     }
     // Dots with bands between them, all turning the same way so that overlaps stay filled.
     let mut pb = PathBuilder::new();
