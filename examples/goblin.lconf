@@ -1,0 +1,101 @@
+// A goblin boss, as a 3D model. Turn it with `view`.
+canvas: 1024, 1024
+origin: center
+background: radial(#7a2f4a, #2a1236, #120a1c, at=(0, -0.1), r=1.2)
+export: "goblin.png", 1024
+
+skin = #6cbf3a
+steel = #6a6890
+gold = #ffb92e
+bone = #f0dfb8
+fire = #ff6a1f
+
+object skull {
+  group { smooth: 6; color: bone
+    ball { r: 22, 20, 20 }
+    box { at: 0, -17, 4; size: 22, 16, 24; round: 6 }
+    cut { mirror: x; color: #2a0f12; ball { at: 9, 0, 19; r: 7 } } }
+  ball { at: 9, 0, 14; r: 3.5; color: fire; material: light; mirror: x }
+}
+
+model goblin {
+  at: 0, 10
+  size: 900, 940
+  view: 28, 12
+  light: -45, 45, #fff0dc
+  rim: #ff7a4a
+  floor: shadow
+
+  group body { material: skin; color: skin; smooth: 24
+    ball belly { at: 0, 118, 0; r: 74, 70, 62 }
+    ball chest { at: 0, 180, -4; r: 86, 56, 56 }
+    limb leg { points: (40, 90, 0), (50, 40, 6); width: 66, 50; mirror: x }
+    limb armR { points: (82, 200, 0), (138, 158, 6), (142, 104, 46); width: 54, 48, 40 }
+    limb armL { points: (-82, 200, 0), (-140, 150, 6), (-128, 128, 72); width: 54, 48, 40 }
+  }
+  group head { at: 0, 258, 22; rotate: 6; material: skin; color: skin
+    group { smooth: 14
+      ball { r: 60, 54, 54 }
+      ball jaw { at: 0, -28, 16; r: 48, 28, 42 }
+      limb ear { points: (48, 6, 0), (96, 30, -10), (138, 52, -22); width: 34, 38, 2; mirror: x }
+      limb nose { points: (0, 8, 50), (0, -8, 78), (0, -18, 74); width: 14, 26, 16 }
+      limb brow { points: (8, 12, 54), (28, 22, 48), (46, 34, 32); width: 12, 18, 10; mirror: x }
+      cut { color: #4a0f1c; ball { at: 0, -32, 56; r: 32, 11, 20 } }
+    }
+    ball eye { at: 22, 6, 47; r: 11; color: #ffc53d; material: light; mirror: x }
+    ball { at: 21, 5, 57; r: 3, 7, 3; color: #1a0508; mirror: x }
+    limb tusk { points: (24, -38, 54), (30, -22, 64), (28, 2, 64); width: 15, 11, 1; color: bone; material: plastic; mirror: x }
+    limb horn { points: (34, 40, 0), (72, 66, -4), (84, 116, 6); width: 32, 24, 1; color: bone; material: plastic; mirror: x }
+    group crown { at: 0, 46, 0; rotate: -8; color: gold; material: metal
+      cylinder { r: 46, 52; height: 24; round: 4 }
+      cylinder { at: 0, 26, 47; r: 11, 0; height: 36; repeat: 8, rotate=45 }
+      ball { at: 0, 0, 50; r: 8; color: #ff2a3a; material: plastic; shine: 95% }
+    }
+  }
+  group armor { color: steel; material: metal
+    group shoulder { at: 100, 212, 0; mirror: x
+      ball { r: 48, 38, 46 }
+      donut { at: 0, -10, 0; rotate: 90; r: 45, 6; color: gold }
+      cylinder spike { at: 34, 40, 0; rotate: z=-38; r: 12, 0; height: 46; color: bone; material: plastic }
+      cylinder { at: 0, 52, 0; r: 12, 0; height: 46; color: bone; material: plastic }
+    }
+    group boot { at: 52, 0, 8; mirror: x
+      cylinder { at: 0, 32, -4; r: 34, 30; height: 46; round: 8 }
+      ball { at: 0, 10, 14; r: 36, 22, 46 }
+    }
+    cylinder { at: 141, 122, 32; rotate: -40; r: 29, 27; height: 34; round: 5 }
+    cylinder { at: -131, 136, 48; rotate: -72; r: 29, 27; height: 34; round: 5 }
+  }
+  cylinder belt { at: 0, 88, 0; r: 77, 75; height: 26; round: 7; color: #5a3320; material: wood }
+  skull { at: 0, 88, 78 }
+  group cape { color: #a01f35; material: cloth
+    limb { points: (-60, 214, -44), (-78, 120, -74), (-96, 14, -84); width: 40, 60, 74 }
+    limb { points: (0, 214, -50), (0, 120, -84), (0, 14, -96); width: 60, 76, 90 }
+    limb { points: (60, 214, -44), (78, 120, -74), (96, 14, -84); width: 40, 60, 74 }
+    smooth: 20
+  }
+  group fist { at: 142, 98, 62; color: skin; material: skin; smooth: 5
+    ball { r: 24 }
+    limb { points: (-14, 12, 22), (14, 12, 24); width: 15; repeat: 3, y=-13 }
+  }
+  group axe { at: 142, 98, 64; rotate: -8, 0, -6
+    cylinder { at: 0, 60, 0; r: 8; height: 380; color: #7a4a2a; material: wood }
+    slab blade { at: 0, 200, 0; depth: 14; round: 5; color: steel; material: metal
+      poly { points: (0, -22), (60, -72), (92, -10), (88, 40), (52, 66), (0, 22); round: 10; mirror: x } }
+    cylinder { at: 0, 200, 0; r: 17; height: 66; round: 5; color: gold; material: metal }
+    ball { at: 0, 200, 17; r: 9; color: fire; material: light }
+    cylinder { at: 0, 262, 0; r: 13, 0; height: 60; color: bone }
+  }
+  group { at: -124, 132, 92; color: skin; material: skin; smooth: 8
+    ball { r: 22, 14, 22 }
+    limb { points: (0, 0, 18), (0, 12, 30), (0, 30, 26); width: 13, 11, 6; repeat: 5, rotate=50 }
+  }
+  group flame { at: -124, 180, 92; color: fire; material: light; smooth: 10
+    ball { r: 18, 20, 18 }
+    limb { points: (0, 0, 0), (4, 30, 0), (-4, 58, 0); width: 30, 20, 1 }
+  }
+  group stand { at: 0, -28, 0; color: #4a4066; material: stone
+    cylinder { r: 190, 180; height: 30; round: 6 }
+    donut { at: 0, 16, 0; rotate: 90; r: 168, 4; color: fire; material: light }
+  }
+}

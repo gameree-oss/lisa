@@ -1,0 +1,32 @@
+// A sword in a stone, as an icon.
+canvas: 1024, 1024
+origin: center
+export: "sword.png", 512
+
+gold = #ffbe2e
+rune = #35d6ff
+
+model sword {
+  size: 860
+  view: 28, 20
+  group blade { at: 0, 70; rotate: z=-10
+    slab { at: 0, -40; depth: 14; round: 6; color: linear(#a9b8dd, #f4f8ff); material: metal
+      poly { points: (-19, -62), (19, -62), (19, 62), (-19, 62) } }
+    box { at: 0, -30, 6; size: 6, 78, 4; round: 2; color: rune; material: light }
+    group { color: gold; material: metal
+      limb { points: (0, 26), (36, 28), (56, 42); width: 19, 15, 9; mirror: x }
+      ball { at: 0, 26; r: 15, 13, 13 }
+      ball { at: 0, 92; r: 14 }
+      donut { at: 0, 46; rotate: 90; r: 7.5, 2; repeat: 4, y=11 }
+    }
+    ball { at: 0, 26, 12; r: 7; color: rune; shine: 95% }
+    cylinder { at: 0, 62; r: 8; height: 56; color: #7a3b2a; material: wood }
+  }
+  group rock { at: 0, -58; color: #7d8296; material: stone; smooth: 10
+    box { rotate: 8, 20, 4; size: 118, 62, 88; round: 14 }
+    box { at: 52, -16, 14; rotate: 0, -25, -12; size: 60, 40, 60; round: 10 }
+    box { at: -54, -14, 12; rotate: 10, 30, 14; size: 56, 44, 56; round: 10 }
+  }
+  outline: 14, #1c2038
+  shadow: 0, 20, 26, #0008
+}

@@ -1,0 +1,14 @@
+// Thick letters, for a game's title.
+canvas: 1200, 700
+origin: center
+background: linear(#5ac8ff, #2b6cff)
+model title {
+  size: 1040, 560
+  view: -24, 10
+  lens: 40
+  slab { depth: 46; round: 9; color: linear(#fff27a, #ff9d1f); shine: 75%
+    text { text: "BOSS\nFIGHT"; font: "Noto Sans"; weight: 900; size: 100; line_height: 0.86 } }
+  slab { at: 0, 0, -26; depth: 30; round: 8; color: #7a1fd0
+    text { text: "BOSS\nFIGHT"; font: "Noto Sans"; weight: 900; size: 100; line_height: 0.86; stroke: #000, 20; fill: #000 } }
+  shadow: 0, 26, 30, #0a1a5080
+}
