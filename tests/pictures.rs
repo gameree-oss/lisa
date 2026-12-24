@@ -44,7 +44,7 @@ fn examples_can_be_drawn() {
 
 #[test]
 fn everything_in_the_docs_works() {
-    for file in ["docs/lconf.md", "README.md"] {
+    for file in ["docs/lconf.md", "README.md", "skills/lisa/SKILL.md"] {
         let text = std::fs::read_to_string(file).expect("the docs");
         let blocks: Vec<&str> = text
             .split("```lconf\n")
@@ -180,6 +180,101 @@ fn parts_know_where_they_are() {
     assert_eq!(scene.items[0].items.len(), 1);
 }
 
+const MODEL: &str = "size: 80; view: front; lens: 0; light: 0, 0";
+
+#[test]
+fn models_fill_their_size() {
+    let picture = draw(&format!(
+        "model {{ {MODEL}; ball {{ r: 7; at: 90, 5, -20; color: #f00 }} }}"
+    ));
+    let [red, green, _, alpha] = at(&picture, 25, 0);
+    assert!(red > 150 && green < 120 && alpha == 255, "{red} {green}");
+    assert_eq!((at(&picture, 37, 0)[3], at(&picture, 45, 0)[3]), (255, 0));
+}
+
+#[test]
+fn up_is_up_and_right_is_right_in_models() {
+    let text = "box { size: 30; color: #333 }
+        ball { r: 5; at: 10, 10, 15; color: #f00; material: light }
+        ball { r: 5; at: -10, -10, 15; color: #00f; material: light }";
+    let picture = draw(&format!("model {{ {MODEL}; {text} }}"));
+    let (a, b) = (at(&picture, 25, -25), at(&picture, -25, 25));
+    assert!(a[0] > 200 && a[2] < 170, "{a:?}");
+    assert!(b[2] > 200 && b[0] < 170, "{b:?}");
+}
+
+#[test]
+fn the_camera_goes_to_the_right() {
+    let sides =
+        "box { size: 20 }; box { at: 10, 0, 0; size: 1, 20, 20; color: #f00; material: light }";
+    let from = |view: &str| {
+        let picture = draw(&format!("model {{ size: 80; view: {view}; {sides} }}"));
+        let red = |p: &&tiny_skia::PremultipliedColorU8| p.red() > 200 && p.blue() < 150;
+        picture.pixels().iter().filter(red).count()
+    };
+    assert!(from("60, 0") > 1000 && from("-60, 0") < 100);
+}
+
+#[test]
+fn solids_can_be_cut_and_flipped() {
+    let cut = "group { box { size: 40 }; cut { box { size: 20, 20, 90 } } }";
+    let picture = draw(&format!("model {{ {MODEL}; {cut} }}"));
+    assert_eq!((at(&picture, 0, 0)[3], at(&picture, 30, 0)[3]), (0, 255));
+    let two = "ball { r: 10; at: 30, 0; mirror: x }";
+    let picture = draw(&format!("model {{ {MODEL}; {two} }}"));
+    let seen = [-30, 0, 30].map(|x| at(&picture, x, 0)[3]);
+    assert_eq!(seen, [255, 0, 255]);
+}
+
+#[test]
+fn every_solid_and_material_can_be_seen() {
+    let solids = [
+        "ball { r: 9, 5, 7 }",
+        "box { size: 9, 5; round: 2 }",
+        "cylinder { r: 9, 0; height: 20 }",
+        "donut { r: 9, 3 }",
+        "limb { points: (0, 0, 0), (9, 9, 3), (0, 20, 0); width: 5, 9, 1 }",
+        "slab { depth: 4; star { r: 20; fill: #fc0 } }",
+        "lathe { points: (0, 0), (9, 0), (5, 9); round: 1 }",
+    ];
+    let materials = [
+        "plastic", "matte", "skin", "metal", "stone", "wood", "cloth", "glass", "light",
+    ];
+    for solid in solids {
+        for material in materials {
+            let text = format!("model {{ size: 20; group {{ material: {material}; {solid} }} }}");
+            let picture = draw(&text);
+            assert!(picture.pixels().iter().any(|p| p.alpha() > 20), "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_setting_knows_its_words_better_than_names_do() {
+    let picture =
+        draw("light = #f00; model { size: 60; ball { r: 5; material: light; color: light } }");
+    assert!(at(&picture, 0, 0)[0] > 200);
+}
+
+#[test]
+fn a_plain_background_can_be_cut_out() {
+    let folder = std::env::temp_dir().join(format!("lisa-test-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let picture = draw("rect { size: 200; fill: #fff }; circle { r: 20; fill: #f00 }");
+    picture.save_png(folder.join("a.png")).expect("a file");
+    let read = |text: &str| {
+        let mut reader = Reader::new(&folder);
+        let scene = reader.read("test", format!("canvas: 100, 100; origin: center; {text}"));
+        let scene = scene.unwrap_or_else(|e| panic!("{}", e.message));
+        render(&scene, scene.whole(100.0)).expect("it fits")
+    };
+    let whole = read("image { file: \"a.png\"; size: 100 }");
+    let cut = read("image { file: \"a.png\"; size: 100; cutout: 10% }");
+    std::fs::remove_dir_all(&folder).expect("it was there");
+    assert_eq!(at(&whole, 40, 40), [255, 255, 255, 255]);
+    assert_eq!((at(&cut, 40, 40), at(&cut, 0, 0)), (CLEAR, RED));
+}
+
 #[test]
 fn mistakes_are_explained() {
     for (text, message) in [
@@ -202,6 +297,18 @@ fn mistakes_are_explained() {
         ("image { file: \"/etc/passwd\" }", "same folder"),
         ("canvas: 99999, 5", "a canvas goes from"),
         ("rect { size: 0, 5 }", "has no area"),
+        ("ball { r: 5 }", "has to be in a `model`"),
+        ("model { circle { r: 5 } }", "put it in a `slab`"),
+        ("model { ball { } }", "needs `r`"),
+        (
+            "model { ball { r: 5; colr: #f00 } }",
+            "did you mean `color`?",
+        ),
+        ("model { box { size: 0, 4, 4 } }", "has no size"),
+        (
+            "model { limb { points: (0, 0), 5; width: 3 } }",
+            "expected a point",
+        ),
     ] {
         let error = read(text).expect_err(text);
         assert!(error.contains(message), "{text}\n{error}");
